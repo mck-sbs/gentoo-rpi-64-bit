@@ -1,0 +1,34 @@
+# sshd_config - allow ssh login with a password on the rpi
+#
+# The default Gentoo sshd_config ships with "PasswordAuthentication no"
+# (on current Gentoo this is in /etc/ssh/sshd_config.d/9999999gentoo-pam.conf).
+# With that setting a login with a password is refused before a password
+# prompt appears, and the ssh client only reports:
+#
+#   Permission denied (publickey)
+#
+# That error means the server only offers publickey login. It is not a
+# broken client key.
+#
+# Before the first ssh login, enable password login on the rpi with one
+# of these two ways:
+#
+# 1. edit the existing /etc/ssh/sshd_config and change the
+#    PasswordAuthentication line to "PasswordAuthentication yes"
+#    (the line must stay above the Include line at the end of that file)
+# 2. install this file as a drop-in with a name that sorts before
+#    9999999gentoo-pam.conf, for example:
+#    cp sshd_config /etc/ssh/sshd_config.d/00-password-authentication.conf
+#
+# Do not replace the whole /etc/ssh/sshd_config with this file. This file
+# only holds the one setting from this issue, so the other Gentoo
+# defaults (PAM, sftp subsystem) in /etc/ssh/sshd_config and in
+# /etc/ssh/sshd_config.d/ stay in place.
+#
+# After the change, restart sshd and check the effective setting with:
+#   sshd -T | grep -i passwordauthentication
+# It must print "passwordauthentication yes".
+#
+# Once login with an ssh key works (for example after ssh-copy-id),
+# set PasswordAuthentication back to "no" again.
+PasswordAuthentication yes
