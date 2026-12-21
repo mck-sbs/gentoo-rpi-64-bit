@@ -8,11 +8,76 @@ I've got a laptop with Ubuntu LTS to get my work done, which I also use to cross
 # Setup and Real Time
 -> see [wiki](https://github.com/mck-sbs/gentoo-rpi-64-bit/wiki).
 
-# SSH login: enable password authentication first
-The default Gentoo `/etc/ssh/sshd_config` has `PasswordAuthentication no`. On current Gentoo the same setting is in `/etc/ssh/sshd_config.d/9999999gentoo-pam.conf`. With that default a first login with a password is refused and `ssh` only reports `Permission denied (publickey)`. The server offers publickey login only in that case, so this error does not mean a client key is broken.
+## Corrections to wiki page "00 Build"
 
-Before the first `ssh` login (wiki page "03 ssh"), enable password login on the rpi, for example with `nano /etc/ssh/sshd_config` and the line `PasswordAuthentication yes`. On current Gentoo, copy [my_configs/sshd_config](my_configs/sshd_config) to `/etc/ssh/sshd_config.d/00-password-authentication.conf` instead, so the setting is read before `9999999gentoo-pam.conf`. Do not replace the whole `/etc/ssh/sshd_config` with that file; it holds only this one setting.
+Follow the wiki page in order, but use the commands below at the
+places noted. They replace the corresponding wiki commands.
 
-Then restart sshd and check the effective setting with `sshd -T | grep -i passwordauthentication` (it must print `passwordauthentication yes`) before you try to log in from another host.
+### Pick the current stage3 tarball (wiki: "Get the sources")
 
-Once login with an ssh key works (for example after `ssh-copy-id`), set `PasswordAuthentication` back to `no` again.
+Do not copy the dated file name from the wiki,
+`stage3-arm64-desktop-openrc-20220227T233703Z.tar.xz`. Dated
+autobuild tarballs are removed after a while, so that URL now
+returns 404 and `wget` downloads nothing.
+
+Open https://distfiles.gentoo.org/releases/arm64/autobuilds/current-stage3-arm64-desktop-openrc/
+in a browser and take the newest `stage3-arm64-desktop-openrc-*.tar.xz`
+file listed there. The same file name is in
+`latest-stage3-arm64-desktop-openrc.txt` in that directory, so it
+can be picked without browsing:
+
+```
+STAGE3_BASE=https://distfiles.gentoo.org/releases/arm64/autobuilds/current-stage3-arm64-desktop-openrc
+STAGE3=$(curl -fsSL "$STAGE3_BASE/latest-stage3-arm64-desktop-openrc.txt" | awk '/^stage3-.*\.tar\.xz / {print $1; exit}')
+echo "$STAGE3"
+wget "$STAGE3_BASE/$STAGE3"
+```
+
+Check that `echo` prints a file name and that `wget` finishes
+without a 404 before extracting. Use the downloaded name in place
+of the dated name in the wiki extraction step:
+
+```
+sudo tar xpfv "$STAGE3" --xattrs-include='*.*' --numeric-owner -C /mnt/gentoo/
+```
+
+### Install config.txt and cmdline.txt on the boot partition (wiki: "Configuration")
+
+There is normally no `config.txt` on the boot partition at this
+point: `firmware/boot` contains no `config.txt` (and no
+`cmdline.txt`), so copying the firmware files does not create one.
+Backing it up unconditionally fails with "cannot stat ...
+No such file or directory". Back it up only if it exists:
+
+```
+if [ -f /mnt/gentoo/boot/config.txt ]; then
+  sudo mv /mnt/gentoo/boot/config.txt /mnt/gentoo/boot/config_txt_bak
+fi
+```
+
+Copy (do not move) `config.txt` and `cmdline.txt` to the boot
+partition:
+
+```
+sudo cp -v config.txt /mnt/gentoo/boot/
+sudo cp -v cmdline.txt /mnt/gentoo/boot/
+```
+
+`mv` reports "failed to preserve ownership ... Operation not
+permitted" for these files because the boot partition (p1) is
+FAT/vfat, which has no Unix ownership to preserve. `cp` does not
+try to preserve ownership, so it works on that partition. The
+local copies stay in the current directory after `cp` and can be
+deleted with `rm` if wanted. Moving `fstab` and `inittab` to
+`/mnt/gentoo/etc/` is unaffected: the root partition is ext4.
+
+### Set the timezone (wiki: "Configuration")
+
+`sudo echo "Europe/Berlin" > /mnt/gentoo/etc/timezone` fails with
+"Permission denied" because the shell opens the redirection target
+before `sudo` runs, so the file is opened as your normal user.
+Let `tee` do the writing with root privileges instead:
+
+```
+echo "Europe/Berlin" | sudo tee /mnt/gentoo/etc/timezone >/dev/null
+```
